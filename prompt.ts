@@ -78,11 +78,9 @@ export function cleanOutput(raw: string): string {
   return t;
 }
 
-/** Without a model: the draft plus the files and snippets that matched it, clearly labeled. */
-export function heuristicPrompt(draft: string, retrieval: Section | null, workingSet: Section | null): string {
+/** Without a model: the draft plus the working set, clearly labeled. */
+export function heuristicPrompt(draft: string, workingSet: Section | null): string {
   const out = [draft.trim()];
-  const files = retrieval?.text ? [...new Set([...retrieval.text.matchAll(/^#### (.+?):\d+-\d+$/gm)].map((m) => m[1]))].slice(0, 8) : [];
-  if (files.length) out.push("", "Relevant files:", ...files.map((f) => `- \`${f}\``));
   if (workingSet?.text) out.push("", "Recent work in this session:", workingSet.text);
   return out.join("\n");
 }

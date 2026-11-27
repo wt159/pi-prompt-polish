@@ -3,11 +3,9 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { DEFAULTS, loadConfig, MAX_RESULTS_CAP, resolveConfig } from "../config.ts";
-import { claudeArgs, claudeEnv, parseClaudeJson } from "../engine.ts";
+import { DEFAULTS, loadConfig, resolveConfig } from "../config.ts";
 import { agentName, dedupeBullets, discoverContextFiles, instructionsSection, referencedFiles } from "../instructions.ts";
 import { buildRequest, cleanOutput, escapeTags, heuristicPrompt, SYSTEM_LINE } from "../prompt.ts";
-import { queryOf, resolveBridge, retrievalSection, scopeFolders } from "../retrieval.ts";
 import { clip, digestBranch, LINEAGE_TYPE, shortPath } from "../session.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "pe-test-"));
@@ -17,28 +15,21 @@ const assistant = (content: unknown[]) => msg({ role: "assistant", content, stop
 
 test("config: defaults, partial overrides, invalid values reported, BOM and bad JSON tolerated", () => {
   assert.deepEqual(resolveConfig(undefined), { config: DEFAULTS, warnings: [] });
-  const r = resolveConfig({ model: "claude-opus-5-5", timeoutSeconds: -1, retrieval: { maxResults: 5, enabled: "yes" }, budgets: { conversationChars: 100 } });
-  assert.equal(r.config.model, "claude-opus-5-5");
+  const r = resolveConfig({ model: "openai/gpt-4o-mini", timeoutSeconds: -1, budgets: { conversationChars: 100 } });
+  assert.equal(r.config.model, "openai/gpt-4o-mini");
   assert.equal(r.config.timeoutSeconds, DEFAULTS.timeoutSeconds);
-  assert.equal(r.config.retrieval.maxResults, 5);
-  assert.equal(r.config.retrieval.enabled, true);
   assert.equal(r.config.budgets.conversationChars, 100);
   assert.equal(r.config.budgets.messageChars, DEFAULTS.budgets.messageChars);
-  assert.deepEqual(r.warnings, ["timeoutSeconds is invalid; using 120", "retrieval.enabled is invalid; using true"]);
+  assert.deepEqual(r.warnings, ["timeoutSeconds is invalid; using 30"]);
   const d = tmp();
-  // Hit count: 50 by default, any positive integer up to Selene Retrieval's cap (150), lowered
-  // to the cap above it; there is no retrieval character budget.
-  assert.equal(DEFAULTS.retrieval.maxResults, 50);
-  assert.ok(!("retrievalChars" in DEFAULTS.budgets));
-  assert.equal(resolveConfig({ retrieval: { maxResults: MAX_RESULTS_CAP } }).config.retrieval.maxResults, 150);
-  assert.deepEqual(resolveConfig({ retrieval: { maxResults: 500 } }), {
-    config: { ...DEFAULTS, retrieval: { ...DEFAULTS.retrieval, maxResults: 150 } },
-    warnings: ["retrieval.maxResults 500 is above Selene Retrieval's cap; using 150"],
-  });
-  for (const bad of [0, -3, 2.5, "50", null]) {
-    const b = resolveConfig({ retrieval: { maxResults: bad } });
-    assert.equal(b.config.retrieval.maxResults, 50, String(bad));
-    assert.deepEqual(b.warnings, ["retrieval.maxResults is invalid; using 50"], String(bad));
+  // model: null follows ctx.model; "provider/modelId" is validated by format only.
+  assert.equal(resolveConfig({ model: null }).config.model, null);
+  assert.equal(resolveConfig({ model: "anthropic/claude-haiku" }).config.model, "anthropic/claude-haiku");
+  for (const bad of ["claude-sonnet", "/model", "provider/", "", 42, true]) {
+    const b = resolveConfig({ model: bad });
+    assert.equal(b.config.model, DEFAULTS.model, String(bad));
+    assert.equal(b.warnings.length, 1, String(bad));
+    assert.match(b.warnings[0], /model is invalid/);
   }
   writeFileSync(join(d, "a.json"), '\uFEFF{"shortcut":"ctrl+shift+e"}');
   assert.equal(loadConfig(join(d, "a.json")).config.shortcut, "ctrl+shift+e");
@@ -60,7 +51,7 @@ test("session: conversation keeps the newest within budget, working set from too
       { type: "toolCall", id: "5", name: "read", arguments: { path: "src/a.rs" } },
     ]),
     msg({ role: "toolResult", toolCallId: "3", toolName: "bash", content: [{ type: "text", text: "error[E0308]: mismatched types\n more" }], isError: true }),
-    { type: "custom", customType: LINEAGE_TYPE, data: { draft: "d1", enhanced: "e1", sent: true, engine: "claude", at: 1 } },
+    { type: "custom", customType: LINEAGE_TYPE, data: { draft: "d1", enhanced: "e1", sent: true, engine: "model", at: 1 } },
     { type: "custom", customType: "other", data: { draft: "nope" } },
     user([{ type: "text", text: big }, { type: "image", data: "", mimeType: "image/png" }]),
     user("latest question about this bug"),
@@ -157,62 +148,6 @@ test("prompt: output cleaning and the heuristic fallback", () => {
   assert.equal(cleanOutput("```markdown\nDo X.\n```"), "Do X.");
   assert.equal(cleanOutput('"Do X."'), "Do X.");
   assert.equal(cleanOutput("Do X.\n```js\ncode\n```"), "Do X.\n```js\ncode\n```", "inner fences stay");
-  const h = heuristicPrompt("fix it", { key: "r", tag: "t", note: "", text: "#### a.rs:1-2\nx\n\n#### b.rs:3-4\ny\n\n#### a.rs:9-9\nz", items: 3, omitted: 0 }, null);
-  assert.equal(h, "fix it\n\nRelevant files:\n- `a.rs`\n- `b.rs`");
-});
-
-test("retrieval: folder scoping covers cwd inside, repo containing, and a worktree's main checkout", () => {
-  const folders = [
-    { folder_id: "1", name: "selene-retrieval", path: "C:\\Users\\k\\Desktop\\selene\\projects\\selene-retrieval" },
-    { folder_id: "2", name: "webapp", path: "C:\\Users\\k\\Desktop\\work\\webapp" },
-  ];
-  const ids = (roots: string[]) => scopeFolders(folders, roots).map((f) => f.folder_id);
-  assert.deepEqual(ids(["C:\\Users\\k\\Desktop\\selene\\projects\\selene-retrieval\\crates\\sync"]), ["1"]);
-  assert.deepEqual(ids(["c:\\users\\k\\desktop\\selene"]), ["1"], "repo root contains the indexed folder");
-  assert.deepEqual(ids(["C:\\orca\\wt\\feature", "C:\\Users\\k\\Desktop\\work\\webapp"]), ["2"], "main checkout of a worktree");
-  assert.deepEqual(ids(["C:\\Users\\k\\Desktop\\work\\webapp-old"]), [], "prefix of a name is not containment");
-  // Every hit whole: 60 snippets of 4,000 characters (Selene Retrieval's own cut) are 240,000
-  // characters, far past the old 10,000-character budget and 1,400-character snippet cut.
-  const many = Array.from({ length: 60 }, (_, i) => ({
-    path: `src/f${i}.rs`,
-    line_start: i * 10 + 1,
-    line_end: i * 10 + 9,
-    snippet: `\n  fn f${i}() {}\n${"x".repeat(3_980)}\n`,
-  }));
-  const s = retrievalSection(many, ["selene-retrieval"], "matches");
-  assert.equal(s.items, 60);
-  assert.equal(s.omitted, 0);
-  assert.equal(s.text, many.map((h) => `#### ${h.path}:${h.line_start}-${h.line_end}\n${h.snippet.trim()}`).join("\n\n"));
-  assert.ok(s.text.length > 240_000, `${s.text.length}`);
-  assert.match(s.note, /indexed folder: selene-retrieval/);
-  // The whole draft is the query; only whitespace is collapsed.
-  assert.equal(queryOf("  a \n\n b  "), "a b");
-  const long = `${"word ".repeat(4_000)}end`;
-  assert.equal(queryOf(long), long);
-  assert.equal(queryOf(`${"line\n".repeat(3_000)}`).length, 3_000 * 5 - 1);
-});
-
-test("retrieval: bridge command from settings, then Pi's mcp.json (BOM), then the default install", () => {
-  const d = tmp();
-  const mcp = join(d, "mcp.json");
-  writeFileSync(mcp, '\uFEFF{"mcpServers":{"selene-retrieval":{"command":"C:\\\\x\\\\sr-bridge.exe","args":["--client","other"]}}}');
-  assert.deepEqual(resolveBridge(DEFAULTS, mcp), { command: "C:\\x\\sr-bridge.exe", args: ["--client", "other"] });
-  const cfg = { ...DEFAULTS, retrieval: { ...DEFAULTS.retrieval, command: "my-bridge", args: null } };
-  assert.deepEqual(resolveBridge(cfg, mcp), { command: "my-bridge", args: [] });
-  const fallback = resolveBridge(DEFAULTS, join(d, "none.json"));
-  assert.ok(fallback === null || /Selene Retrieval[\\/]sr-bridge\.exe$/.test(fallback.command));
-});
-
-test("engine: locked-down CLI arguments, cleaned environment, result parsing", () => {
-  const a = claudeArgs("claude-sonnet-5-5");
-  for (const [flag, value] of [["--tools", ""], ["--setting-sources", ""], ["--model", "claude-sonnet-5-5"], ["--output-format", "json"]]) {
-    assert.equal(a[a.indexOf(flag) + 1], value, flag);
-  }
-  for (const f of ["-p", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]) assert.ok(a.includes(f), f);
-  assert.ok(!a.includes("--mcp-config"));
-  const env = claudeEnv({ PATH: "p", CLAUDECODE: "1", ORCA_PANE_KEY: "k", ORCA_X: "y", HOME: "h" });
-  assert.deepEqual(env, { PATH: "p", HOME: "h", NO_COLOR: "1", DISABLE_AUTOUPDATER: "1" });
-  assert.equal(parseClaudeJson('{"type":"result","subtype":"success","is_error":false,"result":"Do X."}'), "Do X.");
-  assert.throws(() => parseClaudeJson('{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}'), /Not logged in/);
-  assert.throws(() => parseClaudeJson("garbage"), /no readable answer/);
+  const h = heuristicPrompt("fix it", { key: "w", tag: "t", note: "", text: "Edited or written: src/a.rs", items: 1, omitted: 0 });
+  assert.equal(h, "fix it\n\nRecent work in this session:\nEdited or written: src/a.rs");
 });

@@ -1,10 +1,10 @@
 // What the current Pi session holds that a rewrite needs: the recent conversation, the agent's
 // working set (files it read or changed, commands it ran, errors it hit), the latest compaction
-// summary, and earlier enhancements of this session. Pure functions over branch entries.
+// summary, and earlier polishes of this session. Pure functions over branch entries.
 import type { Budgets } from "./config.ts";
 
-/** Custom entry type this extension appends after every enhancement (not sent to the model). */
-export const LINEAGE_TYPE = "prompt-enhancer";
+/** Custom entry type this extension appends after every polish (not sent to the model). */
+export const LINEAGE_TYPE = "prompt-polish";
 
 export interface LineageRecord {
   draft: string;
@@ -208,7 +208,7 @@ export function digestBranch(entries: Entry[], budgets: Budgets, roots: string[]
   const earlier: Section = {
     key: "earlier",
     tag: "earlier_enhancements",
-    note: "earlier enhancements in this session, oldest first; build on them instead of starting over",
+    note: "earlier polishes in this session, oldest first; build on them instead of starting over",
     text: recent
       .map((r, i) => {
         const fate = r.sent === true ? "sent" : r.sent === false ? "discarded" : "left in the editor";

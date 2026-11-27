@@ -1,13 +1,11 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { DEFAULTS } from "../config.ts";
-import { Cancelled, enhance } from "../enhance.ts";
-import { EngineError } from "../engine.ts";
+import { Cancelled, polish } from "../enhance.ts";
 import { LINEAGE_TYPE } from "../session.ts";
 import type { Run } from "../workspace.ts";
 
-const noBridge = { ...DEFAULTS, retrieval: { ...DEFAULTS.retrieval, command: "C:\\definitely\\missing\\sr-bridge.exe", args: [] } };
-const offline = { ...DEFAULTS, retrieval: { ...DEFAULTS.retrieval, enabled: false } };
+const offline = { ...DEFAULTS };
 
 const fakeGit: Run = async (cmd, args) => {
   if (cmd !== "git") return null;
@@ -26,12 +24,12 @@ const entries = [
     type: "message",
     message: { role: "assistant", content: [{ type: "text", text: "It is DEFAULT_IGNORED_DIRS." }, { type: "toolCall", id: "1", name: "edit", arguments: { path: "crates/sync/src/filter.rs" } }] },
   },
-  { type: "custom", customType: LINEAGE_TYPE, data: { draft: "fix build dirs", enhanced: "Fix the build dir rule in filter.rs.", sent: true, engine: "claude", at: 1 } },
+  { type: "custom", customType: LINEAGE_TYPE, data: { draft: "fix build dirs", enhanced: "Fix the build dir rule in filter.rs.", sent: true, engine: "model", at: 1 } },
 ];
 
-test("enhance: every source reaches the request and the summary reports them", async () => {
+test("polish: every source reaches the request and the summary reports them", async () => {
   let seen = "";
-  const r = await enhance({
+  const r = await polish({
     draft: "now do the same for env dirs",
     cwd: process.cwd(),
     entries,
@@ -45,7 +43,7 @@ test("enhance: every source reaches the request and the summary reports them", a
       return "Apply the Cargo-source exception to `env` directories in `crates/sync/src/filter.rs`.";
     },
   });
-  assert.equal(r.engine, "claude");
+  assert.equal(r.engine, "model");
   assert.match(r.prompt, /env/);
   for (const needle of [
     "<draft>\nnow do the same for env dirs\n</draft>",
@@ -61,36 +59,33 @@ test("enhance: every source reaches the request and the summary reports them", a
   ]) {
     assert.ok(seen.includes(needle), `request lacks: ${needle}`);
   }
-  assert.ok(!seen.includes("<retrieved_context"), "retrieval off");
-  assert.match(r.summary, /^2 messages · 1 working-set item · 1 earlier enhancement · claude-sonnet-5-5$/);
-  assert.ok(r.details.includes("retrieval: none (retrieval is turned off)"));
+  assert.match(r.summary, /^2 messages · 1 working-set item · 1 earlier polish · session model$/);
 });
 
-test("enhance: model failure falls back to the labeled heuristic", async () => {
-  const r = await enhance({
+test("polish: model failure falls back to the labeled heuristic", async () => {
+  const r = await polish({
     draft: "explain the watcher",
     cwd: process.cwd(),
     entries: [],
     contextFiles: [],
     sessionName: null,
     images: [],
-    cfg: noBridge,
+    cfg: offline,
     exec: fakeGit,
     rewrite: async () => {
-      throw new EngineError("Claude Code (claude) is not installed or not on PATH");
+      throw new Error("model call failed: 429");
     },
   });
   assert.equal(r.engine, "heuristic");
   assert.equal(r.prompt, "explain the watcher");
   assert.match(r.summary, /no model \(heuristic fallback\)$/);
-  assert.ok(r.details.some((d) => d.startsWith("model: Claude Code (claude) is not installed")));
-  assert.ok(!r.details.some((d) => d.startsWith("fallback: ")), "no Selene Retrieval fallback any more");
+  assert.ok(r.details.some((d) => d.startsWith("model: model call failed: 429")));
 });
 
-test("enhance: a cancelled rewrite is reported as cancelled, never as a fallback", async () => {
+test("polish: a cancelled rewrite is reported as cancelled, never as a fallback", async () => {
   const ac = new AbortController();
   await assert.rejects(
-    enhance({
+    polish({
       draft: "abc def",
       cwd: process.cwd(),
       entries: [],
@@ -102,7 +97,7 @@ test("enhance: a cancelled rewrite is reported as cancelled, never as a fallback
       signal: ac.signal,
       rewrite: async () => {
         ac.abort();
-        throw new EngineError("cancelled");
+        throw new Cancelled();
       },
     }),
     Cancelled,
