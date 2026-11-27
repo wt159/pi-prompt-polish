@@ -67,3 +67,35 @@ the RPC test driver waits for `get_commands` to list `/enhance` and aborts any u
   "the docs" to exact files and applied the user's build-cadence rule.
 - RPC end to end: submit sends the edited prompt; cancel sends nothing.
 - TUI end to end in Orca: enhance, undo, and a second enhance that builds on the first.
+
+---
+
+# Fork: pi-prompt-polish (wt159, 2026-11-27)
+
+This fork replaces the Claude Code CLI engine with Pi's in-process model registry and removes
+Selene Retrieval. The session/workspace/instructions context assembly, the overlay loader,
+paste-label handling, undo and lineage history are inherited unchanged.
+
+## What changed and why
+
+| Decision | Rationale |
+|---|---|
+| `ctx.modelRegistry.complete()` instead of `claude -p` | Pi's `claude-bridge` provider refused nested calls with a custom system prompt, which is why upstream spawned the CLI. The model registry has no such restriction, so the rewrite runs in-process: no subprocess, no `claude` install, no second sign-in, and it works with any configured provider (OpenAI, Anthropic, OpenRouter, local). |
+| `model: string \| null` (default `null`) | `null` follows `ctx.model`, so the polish model tracks `/model` with zero configuration. A pinned `"provider/modelId"` decouples polish cost from the main model (e.g. always use a Haiku/mini-class model). |
+| AbortController instead of killTree | `complete()` accepts a `signal`; `cfg.timeoutSeconds` (default 30s, down from 120s) aborts it. No child process to reap. |
+| Selene Retrieval removed | It required a separate binary and index. The remaining sources (conversation, working set, instructions, git, `@path` files, lineage) cover the common cases; retrieval can be re-added behind the same `Section` interface if needed. |
+| `rewrite` is a required injected callback | Upstream had it as an optional test seam. Making it required removes the engine coupling from `enhance.ts` entirely and keeps tests credential-free. |
+| `EngineName = "model" \| "heuristic"` | The old `"claude"` value no longer makes sense; the summary line reports the resolved `provider/modelId` instead. |
+| Renames | Command `/polish`, config `~/.pi/agent/prompt-polish.json`, lineage type `prompt-polish`. Keeps this fork's state separate from upstream if both are ever installed. |
+
+## Validation
+
+- 15 of 15 tests pass (`node --experimental-strip-types --test tests/*.test.ts` on Node 24):
+  config schema (including `model` format validation), session digest, instructions, prompt
+  escaping/cleaning, the polish pipeline with an injected mock rewrite (all sources reach the
+  request; model failure falls back to the heuristic; abort is reported as cancelled), and the
+  overlay loader's paste handling.
+- Type-checked with `tsc --strict` against the Pi 1.6.1 type definitions (`complete()` options
+  `signal`, `sessionId`, `cacheRetention`; `stopReason`/`errorMessage` on the assistant message).
+- Not yet run against a live provider: first real polish should be verified in a scratch session
+  (draft → alt+e → check the result → alt+shift+e to undo).
