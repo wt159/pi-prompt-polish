@@ -59,7 +59,6 @@ function pick<T>(src: Json, key: string, def: T, ok: (v: unknown) => boolean, wa
 
 const isPosInt = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v > 0;
 const isStr = (v: unknown) => typeof v === "string" && v.trim().length > 0;
-const isStrOrNull = (v: unknown) => v === null || isStr(v);
 
 /** `model`: null (follow ctx.model) or "provider/modelId". */
 function pickModel(src: Json, def: string | null, warnings: string[]): string | null {

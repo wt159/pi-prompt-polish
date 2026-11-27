@@ -109,7 +109,7 @@ test("instructions: Pi's discovery order, bullet dedupe, proportional budget, ag
   mkdirSync(agent, { recursive: true });
   mkdirSync(proj, { recursive: true });
   writeFileSync(join(agent, "AGENTS.md"), "# Selene - Lumin Agent\n- likes tabs\n- likes tabs\nbody");
-  writeFileSync(join(root, "proj", "CLAUDE.md"), "# Project\n" + "rule ".repeat(2_000));
+  writeFileSync(join(root, "proj", "CLAUDE.md"), `# Project\n${"rule ".repeat(2_000)}`);
   writeFileSync(join(root, "proj", "AGENTS.override.md"), "override wins");
   const files = discoverContextFiles(proj, agent);
   assert.deepEqual(files.map((f) => f.content.slice(0, 8)), ["# Selene", "override"]);
