@@ -1,5 +1,7 @@
 // One polish: gather every context source, build the request, run the rewrite, fall back
 // when the model is unavailable, and report what grounded the result.
+// Modified 2026-11-27 by wt159 — fork of tercumantanumut/pi-prompt-enhancer (Apache-2.0):
+// Claude Code CLI engine replaced with Pi's model registry; Selene Retrieval removed.
 import type { PolishConfig } from "./config.ts";
 import { agentName, discoverContextFiles, instructionsSection, referencedFiles, type ContextFile } from "./instructions.ts";
 import { buildRequest, heuristicPrompt } from "./prompt.ts";

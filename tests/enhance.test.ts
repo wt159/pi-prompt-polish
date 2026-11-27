@@ -1,3 +1,5 @@
+// Modified 2026-11-27 by wt159 — fork of tercumantanumut/pi-prompt-enhancer (Apache-2.0):
+// Claude Code CLI engine replaced with Pi's model registry; Selene Retrieval removed.
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { DEFAULTS } from "../config.ts";

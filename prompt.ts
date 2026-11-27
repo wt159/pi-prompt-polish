@@ -1,4 +1,6 @@
 // The rewrite request: instructions, the draft, and labeled reference sections.
+// Modified 2026-11-27 by wt159 — fork of tercumantanumut/pi-prompt-enhancer (Apache-2.0):
+// Claude Code CLI engine replaced with Pi's model registry; Selene Retrieval removed.
 import type { Section } from "./session.ts";
 
 /**

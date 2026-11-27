@@ -1,6 +1,8 @@
 // What the current Pi session holds that a rewrite needs: the recent conversation, the agent's
 // working set (files it read or changed, commands it ran, errors it hit), the latest compaction
 // summary, and earlier polishes of this session. Pure functions over branch entries.
+// Modified 2026-11-27 by wt159 — fork of tercumantanumut/pi-prompt-enhancer (Apache-2.0):
+// Claude Code CLI engine replaced with Pi's model registry; Selene Retrieval removed.
 import type { Budgets } from "./config.ts";
 
 /** Custom entry type this extension appends after every polish (not sent to the model). */

@@ -1,6 +1,8 @@
 // Prompt Polish: an "enhance" button for Pi's editor, in a terminal (Pi's TUI) and in RPC mode.
 // Each polish uses this session's live context and remembers the earlier polishes of the session.
 // Settings: ~/.pi/agent/prompt-polish.json.
+// Modified 2026-11-27 by wt159 — fork of tercumantanumut/pi-prompt-enhancer (Apache-2.0):
+// Claude Code CLI engine replaced with Pi's model registry; Selene Retrieval removed.
 import { uuidv7 } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { BorderedLoader } from "@earendil-works/pi-coding-agent";

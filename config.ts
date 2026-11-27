@@ -1,5 +1,7 @@
 // Settings: one JSON file next to Pi's own settings (`~/.pi/agent/prompt-polish.json`).
 // Every field is optional; a missing or invalid value falls back to its default and is reported.
+// Modified 2026-11-27 by wt159 — fork of tercumantanumut/pi-prompt-enhancer (Apache-2.0):
+// Claude Code CLI engine replaced with Pi's model registry; Selene Retrieval removed.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";

@@ -133,4 +133,8 @@ no provider credentials needed.
 
 ## License
 
-Apache 2.0, same as upstream. See LICENSE. Modifications by wt159.
+Apache 2.0, same as upstream. See [LICENSE](LICENSE).
+
+Original work: [Pi Prompt Enhancer](https://github.com/tercumantanumut/pi-prompt-enhancer) by
+Umut Tan (tercumantanumut). Modifications by wt159 — see
+[DESIGN.md § Fork](DESIGN.md#fork-pi-prompt-polish-wt159-2026-11-27) for the full list of changes.
